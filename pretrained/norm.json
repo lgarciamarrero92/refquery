@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "saved_at": "2026-02-23T09:24:39Z",
+  "sequence_length": 599,
+  "pred_idx": 299,
+  "frequency": 8.0,
+  "query_mean": 258.718505859375,
+  "query_std": 682.9070434570312,
+  "ref_mean": 227.90562438964844,
+  "ref_std": 599.2196044921875,
+  "power_mean": 32.13591384887695,
+  "power_std": 187.79708862304688
+}
