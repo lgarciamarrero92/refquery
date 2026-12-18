@@ -14,6 +14,10 @@ The repository is organized into three main components.
 
 The supplied models allow a user to reproduce Stage II/III without retraining Stage I.
 
+## RefQuery in Practice
+
+Want to see RefQuery in action? Check out [NILM for Home Assistant](https://github.com/lgarciamarrero92/ha-nilm), where RefQuery turns whole-home electricity readings into appliance-level estimates in real homes.
+
 ## Requirements
 
 Use Python 3.11. This matches the current NILMTK-Contrib installation guidance and the environment in which this package was verified. You need Git, `uv`, and a locally available NILMTK HDF5 dataset. Dataset files are not redistributed by this repository.
@@ -146,10 +150,6 @@ norm.json
 These are the pretrained files loaded by the Stage II/III implementation. Keep them beside the code when cloning, copying, or packaging the repository.
 
 Git ignores the model and normalization files generated in the repository root, the reference embeddings saved during adaptation, and Jupyter checkpoints.
-
-## RefQuery in Practice
-
-Want to see RefQuery in action? Check out [NILM for Home Assistant](https://github.com/lgarciamarrero92/ha-nilm), where RefQuery turns whole-home electricity readings into appliance-level estimates in real homes.
 
 ## Citation
 
