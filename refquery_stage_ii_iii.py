@@ -120,6 +120,9 @@ class RefQuery(Disaggregator):
         # Ref optimization hyperparameters
         self.n_epochs = params.get("n_epochs", 1000)
         self.ref_opt_lr = params.get("ref_opt_lr", 1e-2)
+        self.estimate_onoff_threshold = bool(params.get("estimate_onoff_threshold", False))
+        self.onoff_threshold = 0.5
+        self.onoff_threshold_grid = np.linspace(0.01, 1.0, 100, dtype=np.float32)
 
         # Learned ref embeddings per appliance: {app_name: {"ref_embedding": np.ndarray(E_ref,)}}
         self.appliance_params: OrderedDict[str, dict] = OrderedDict()
@@ -303,6 +306,48 @@ class RefQuery(Disaggregator):
             loc=0.0, scale=0.01, size=(self.ref_embedding_size,)
         ).astype(np.float32)
         return emb
+
+    @staticmethod
+    def _binary_f1(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+        y_true = np.asarray(y_true).astype(bool).ravel()
+        y_pred = np.asarray(y_pred).astype(bool).ravel()
+
+        tp = np.count_nonzero(y_true & y_pred)
+        fp = np.count_nonzero(~y_true & y_pred)
+        fn = np.count_nonzero(y_true & ~y_pred)
+        denom = (2 * tp) + fp + fn
+        if denom == 0:
+            return 0.0
+        return float((2 * tp) / denom)
+
+    def _select_onoff_threshold(
+        self,
+        cls_probs: np.ndarray,
+        y_onoff: np.ndarray,
+    ) -> Tuple[float, float]:
+        """
+        Select the classification threshold with the best F1 on adaptation data.
+
+        Ties keep the threshold closest to ``self.onoff_threshold`` so enabling
+        the sweep does not move away from 0.5 unless it improves F1.
+        """
+        cls_probs = np.asarray(cls_probs, dtype=np.float32).ravel()
+        y_onoff = np.asarray(y_onoff, dtype=np.float32).ravel() >= 0.5
+
+        best_threshold = float(self.onoff_threshold)
+        best_f1 = self._binary_f1(y_onoff, cls_probs >= best_threshold)
+        best_distance = abs(best_threshold - self.onoff_threshold)
+
+        for threshold in self.onoff_threshold_grid:
+            threshold = float(threshold)
+            f1 = self._binary_f1(y_onoff, cls_probs >= threshold)
+            distance = abs(threshold - self.onoff_threshold)
+            if (f1 > best_f1) or (np.isclose(f1, best_f1) and distance < best_distance):
+                best_threshold = threshold
+                best_f1 = f1
+                best_distance = distance
+
+        return best_threshold, best_f1
 
     def compute_on_mask(
         self,
@@ -552,12 +597,30 @@ class RefQuery(Disaggregator):
 
             final_emb = ref_opt_model.get_layer(f"ref_emb_{app_tag}").get_weights()[0]
             final_emb = final_emb.astype(np.float32)
+
+            onoff_threshold = self.onoff_threshold
+            threshold_f1 = None
+            if self.estimate_onoff_threshold:
+                refb = np.tile(final_emb[None, :], (N, 1))
+                _, cls_pred = self.head_model.predict(
+                    [refb, q_embs], batch_size=self.batch_size, verbose=0
+                )
+                onoff_threshold, threshold_f1 = self._select_onoff_threshold(
+                    cls_pred.reshape(N), y_onoff.reshape(N)
+                )
+                print(
+                    f"[{app_name}] Selected ON/OFF threshold={onoff_threshold:.3f} "
+                    f"on adaptation F1={threshold_f1:.4f}"
+                )
+
             del ref_opt_model
             gc.collect()
 
             # Save parameters
             self.appliance_params[app_name] = {
                 "ref_embedding": final_emb,
+                "onoff_threshold": float(onoff_threshold),
+                "onoff_threshold_f1": threshold_f1,
             }
             np.save(f"{app_tag}_ref_embedding.npy", final_emb)
     
@@ -572,7 +635,8 @@ class RefQuery(Disaggregator):
         - build z-normalized windows over mains,
         - map each to QUERY embedding via query_embedding_model (frozen),
         - broadcast learned REF embedding and feed [ref_emb, q_emb] into head_model,
-        - use the classification head with the paper's fixed 0.5 ON/OFF threshold,
+        - use the classification head with either the fixed ON/OFF threshold
+          or the per-appliance threshold selected during Stage II,
         - zero-out power where mask==0,
         - enforce power_appliance[t] <= mains[t],
         - denormalize predictions to Watts, clip at 0.
@@ -611,7 +675,7 @@ class RefQuery(Disaggregator):
 
             for app_name, params in self.appliance_params.items():
                 ref_emb = params["ref_embedding"].astype(np.float32)  # (E_ref,)
-                thr = 0.5
+                thr = float(params.get("onoff_threshold", self.onoff_threshold))
 
 
                 # Broadcast ref embedding: (N, E_ref)
