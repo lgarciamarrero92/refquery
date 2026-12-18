@@ -53,9 +53,12 @@ class BinaryF1(tf.keras.metrics.Metric):
         recall    = self.tp / (self.tp + self.fn + K.epsilon())
         return 2.0 * precision * recall / (precision + recall + K.epsilon())
 
-    def reset_states(self):
+    def reset_state(self):
         for v in (self.tp, self.fp, self.fn):
             v.assign(0.0)
+
+    def reset_states(self):
+        self.reset_state()
 
 class L2Normalize(tf.keras.layers.Layer):
     """Apply L2 normalization to each embedding."""
@@ -815,6 +818,10 @@ class DisaggHeadSaver(Callback):
         needed_layers.add(combined_layer)
         return needed_layers
 
+    @staticmethod
+    def _tensor_key(tensor):
+        return tensor.ref() if hasattr(tensor, "ref") else tensor
+
     def on_epoch_end(self, epoch, logs=None):
         logs = logs or {}
         val_loss = logs.get("val_loss")
@@ -852,17 +859,17 @@ class DisaggHeadSaver(Callback):
         query_in = Input(shape=(query_dim,), name="query_embedding")
 
         tensor_map = {
-            ref_emb_tensor:   ref_in,
-            query_emb_tensor: query_in,
+            self._tensor_key(ref_emb_tensor):   ref_in,
+            self._tensor_key(query_emb_tensor): query_in,
         }
 
         combined_out = combined_layer([ref_in, query_in])
 
         if isinstance(combined_layer.output, (list, tuple)):
             for orig_t, new_t in zip(combined_layer.output, combined_out):
-                tensor_map[orig_t] = new_t
+                tensor_map[self._tensor_key(orig_t)] = new_t
         else:
-            tensor_map[combined_layer.output] = combined_out
+            tensor_map[self._tensor_key(combined_layer.output)] = combined_out
 
         processed_layers = {combined_layer}
 
@@ -879,7 +886,7 @@ class DisaggHeadSaver(Callback):
                     in_tensors = node.input_tensors
                     if not isinstance(in_tensors, (list, tuple)):
                         in_tensors = [in_tensors]
-                    if all(t in tensor_map for t in in_tensors):
+                    if all(self._tensor_key(t) in tensor_map for t in in_tensors):
                         chosen_node = node
                         break
 
@@ -889,7 +896,7 @@ class DisaggHeadSaver(Callback):
                 orig_inputs = chosen_node.input_tensors
                 if not isinstance(orig_inputs, (list, tuple)):
                     orig_inputs = [orig_inputs]
-                new_inputs = [tensor_map[t] for t in orig_inputs]
+                new_inputs = [tensor_map[self._tensor_key(t)] for t in orig_inputs]
 
                 if len(new_inputs) == 1:
                     new_out = layer(new_inputs[0])
@@ -902,9 +909,9 @@ class DisaggHeadSaver(Callback):
 
                 if isinstance(new_out, (list, tuple)):
                     for ot, nt in zip(orig_outputs, new_out):
-                        tensor_map[ot] = nt
+                        tensor_map[self._tensor_key(ot)] = nt
                 else:
-                    tensor_map[orig_outputs[0]] = new_out
+                    tensor_map[self._tensor_key(orig_outputs[0])] = new_out
 
                 processed_layers.add(layer)
                 made_progress = True
@@ -919,8 +926,8 @@ class DisaggHeadSaver(Callback):
                     "output layers are connected as expected."
                 )
 
-        reg_out_new = tensor_map[reg_out_layer.output]
-        cls_out_new = tensor_map[cls_out_layer.output]
+        reg_out_new = tensor_map[self._tensor_key(reg_out_layer.output)]
+        cls_out_new = tensor_map[self._tensor_key(cls_out_layer.output)]
 
         head_model = Model(
             inputs=[ref_in, query_in],
