@@ -1,3 +1,10 @@
 .env/
 __pycache__/
 *.py[cod]
+.ipynb_checkpoints/
+/best_disaggregator_model.h5
+/best_embedding_model.h5
+/best_head_model.h5
+/norm.json
+/normalization.json
+/*_ref_embedding.npy

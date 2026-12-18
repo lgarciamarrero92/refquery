@@ -1,6 +1,12 @@
-# RefQuery for NILMTK
+# RefQuery
 
-This repository contains the RefQuery implementation and runnable examples:
+This repository implements the RefQuery method described in [*Lightweight and Scalable Transfer Learning Framework for Load Disaggregation*](https://ieeexplore.ieee.org/document/11851609) and provides runnable examples for NILMTK.
+
+![The three stages of RefQuery: source-domain training, target-domain adaptation, and load disaggregation](docs/images/refquery-framework.png)
+
+*Figure 1 from the [RefQuery paper](https://ieeexplore.ieee.org/document/11851609).*
+
+The repository is organized into three main components.
 
 - `refquery_stage_i.py` contains Stage I source-domain training.
 - `refquery_stage_ii_iii.py` contains the NILMTK `Disaggregator`: the training period performs Stage-II adaptation and the test period performs Stage-III disaggregation.
@@ -79,7 +85,7 @@ python -c "from nilmtk.api import API; from refquery_stage_ii_iii import RefQuer
 
 ## Run the Stage-II/III examples
 
-1. Obtain REDD and UK-DALE under their licences and convert/download them as NILMTK HDF5 files named `redd.h5` and `ukdale.h5`. Put both files in a directory of your choice, for example `D:\NILM-data`.
+1. Obtain REDD and UK-DALE and convert/download them as NILMTK HDF5 files named `redd.h5` and `ukdale.h5`. Put both files in a directory of your choice, for example `D:\NILM-data`.
 2. From the repository root, start Jupyter:
 
    ```powershell
@@ -102,6 +108,8 @@ from refquery_stage_ii_iii import RefQuery
 ```
 
 It uses the exact Stage-I artefacts in `pretrained/`, the experimental sampling rate (8 seconds), sequence length (599), embedding size (128), head size (128), batch size (1024), and 1000-epoch maximum adaptation schedule. The latter is a maximum: the original early-stopping callback can finish earlier.
+
+The examples use a fixed ON/OFF threshold of 0.5 by default. To estimate a threshold for each appliance, set `ESTIMATE_ONOFF_THRESHOLD = True` in the setup cell. RefQuery selects the threshold that maximizes F1 on the adaptation data and applies it to the test period.
 
 ## How RefQuery Training and Testing Work
 
@@ -136,3 +144,24 @@ norm.json
 ```
 
 These are the pretrained files loaded by the Stage II/III implementation. Keep them beside the code when cloning, copying, or packaging the repository.
+
+Git ignores the model and normalization files generated in the repository root, the reference embeddings saved during adaptation, and Jupyter checkpoints.
+
+## RefQuery in Practice
+
+Want to see RefQuery in action? Check out [NILM for Home Assistant](https://github.com/lgarciamarrero92/ha-nilm), where RefQuery turns whole-home electricity readings into appliance-level estimates in real homes.
+
+## Citation
+
+If you use RefQuery in your research, please cite the [paper](https://ieeexplore.ieee.org/document/11851609).
+
+```bibtex
+@article{garcia_marrero2026refquery,
+  author  = {Garcia-Marrero, Luis E. and Petrone, Giovanni and Monmasson, Eric},
+  title   = {Lightweight and Scalable Transfer Learning Framework for Load Disaggregation},
+  journal = {IEEE Transactions on Industrial Informatics},
+  year    = {2026},
+  pages   = {1--12},
+  doi     = {10.1109/TII.2026.3762311}
+}
+```
